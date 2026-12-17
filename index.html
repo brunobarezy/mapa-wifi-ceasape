@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mapa de Cobertura Wi-Fi (Access Points) — CEASA-PE</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;font-family:'Segoe UI',Roboto,Arial,sans-serif}
+body{background:#f1f5f9;color:#0f172a}
+.hdr{background:#0f172a;color:#fff;padding:12px 18px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;border-bottom:3px solid #38bdf8}
+.bg{display:flex;align-items:center;gap:12px}
+.lb{display:flex;flex-direction:column;align-items:center;gap:2px}
+.lt{font-size:9px;letter-spacing:.7px;text-transform:uppercase;color:#94a3b8;font-weight:700}
+.lc{height:46px;width:46px;border-radius:8px;background:#fff;padding:3px;object-fit:contain}
+.tb h1{font-size:16px;font-weight:700}
+.tb p{font-size:12px;color:#cbd5e1;margin-top:2px}
+.dept-badge{background:#1e293b;border:1px solid #334155;border-radius:8px;padding:7px 12px;text-align:right}
+.dept-badge strong{display:block;font-size:12px;color:#38bdf8;letter-spacing:.4px}
+.dept-badge span{font-size:10.5px;color:#cbd5e1}
+.fb{background:#1e293b;padding:9px 18px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px}
+.fl,.ab{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.bf{border:none;border-radius:20px;padding:5px 11px;font-size:12px;font-weight:600;cursor:pointer;background:#334155;color:#e2e8f0}
+.bf.active{background:#38bdf8;color:#0f172a}
+.ba{border:none;border-radius:6px;padding:5px 10px;font-size:12px;font-weight:600;cursor:pointer}
+.badd{background:#16a34a;color:#fff}
+.badd.active{background:#facc15;color:#0f172a}
+.bsec{background:#334155;color:#e2e8f0}
+.blogin{background:#0284c7;color:#fff}
+.blogout{background:#dc2626;color:#fff}
+.user-tag{font-size:11px;color:#94a3b8;margin-right:4px}
+.infra-bar{background:#0f172a;color:#cbd5e1;padding:6px 18px;font-size:11.5px;border-bottom:1px solid #334155;display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.infra-bar strong{color:#38bdf8}
+.main{display:grid;grid-template-columns:1fr 355px;gap:12px;padding:12px;max-width:1540px;margin:0 auto}
+@media(max-width:900px){
+  .main{grid-template-columns:1fr}
+  .vp{height:60vh;min-height:300px}
+  .pin{width:22px;height:22px;margin-left:-11px;margin-top:-11px;font-size:8px;border-width:1.5px}
+}
+.mc{background:#fff;border-radius:10px;box-shadow:0 2px 8px rgba(0,0,0,.08);overflow:hidden;display:flex;flex-direction:column}
+.tbar{padding:8px 12px;background:#f8fafc;border-bottom:1px solid #e2e8f0;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;font-size:12px;color:#475569}
+.zb{display:flex;align-items:center;gap:4px}
+.zb button{background:#fff;border:1px solid #cbd5e1;border-radius:6px;padding:3px 9px;font-weight:700;cursor:pointer;font-size:12px;color:#0f172a}
+.zb button.cov-on{background:#e0f2fe;border-color:#0284c7;color:#0369a1}
+.abnr{display:none;background:#fef9c3;color:#854d0e;border-bottom:1px solid #fde047;padding:7px 12px;font-size:12px;font-weight:600;text-align:center}
+.abnr.show{display:block}
+.vp{width:100%;height:640px;overflow:auto;position:relative;background:#e2e8f0;-webkit-overflow-scrolling:touch}
+.mi{position:relative;display:block;width:100%}
+.mi.adding,.mi.moving{cursor:crosshair}
+.mi img{display:block;width:100%;height:auto;user-select:none;-webkit-user-drag:none;pointer-events:none}
+.pins-layer{position:absolute;inset:0;z-index:50;pointer-events:none;transform:translate3d(0,0,0);-webkit-transform:translate3d(0,0,0);will-change:transform}
+.cov-ring{position:absolute;border-radius:50%;aspect-ratio:1/1;transform:translate(-50%,-50%);pointer-events:none;z-index:2;border:1.5px dashed rgba(2,132,199,.65);background:rgba(56,189,248,.16);transition:opacity .15s}
+.cov-ring.selected{border-color:rgba(2,132,199,.95);background:rgba(56,189,248,.28);z-index:3}
+.pin{position:absolute;width:28px;height:28px;margin-left:-14px;margin-top:-14px;border-radius:50%;border:2px solid #fff;color:#fff;font-size:9px;font-weight:700;display:flex;align-items:center;justify-content:center;cursor:pointer;pointer-events:auto;box-shadow:0 2px 6px rgba(0,0,0,.5);z-index:5;transition:transform .12s;backface-visibility:hidden}
+.pin:hover,.pin.selected{transform:scale(1.32);z-index:20}
+.pin::after{content:'';position:absolute;bottom:-2px;right:-2px;width:8px;height:8px;border-radius:50%;border:1.5px solid #fff;background:#94a3b8}
+.pin.st-ativo::after{background:#22c55e}
+.pin.st-instalacao::after{background:#f59e0b}
+.pin.st-planejado::after{background:#64748b}
+.pin.st-manutencao::after{background:#ef4444}
+
+.cat-pavilhao{background:#2563eb}
+.cat-portico{background:#0d9488}
+.cat-comum{background:#7c3aed}
+.cat-adm{background:#d97706}
+
+.sb{background:#fff;border-radius:10px;box-shadow:0 2px 8px rgba(0,0,0,.08);padding:12px;display:flex;flex-direction:column;max-height:690px}
+.db{background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:11px;margin-bottom:9px}
+.db h2{font-size:15px;margin-bottom:5px}
+.badges-row{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:6px}
+.bdg{display:inline-block;padding:3px 8px;border-radius:10px;font-size:10.5px;font-weight:700;color:#fff}
+.st-pill{display:inline-block;padding:3px 8px;border-radius:10px;font-size:10.5px;font-weight:700}
+.st-pill.st-ativo{background:#dcfce7;color:#166534}
+.st-pill.st-instalacao{background:#fef3c7;color:#92400e}
+.st-pill.st-planejado{background:#e2e8f0;color:#334155}
+.st-pill.st-manutencao{background:#fee2e2;color:#991b1b}
+.dr{font-size:12px;margin-bottom:4px;color:#334155;line-height:1.35}
+.d-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.bedit{background:#0284c7;color:#fff;border:none;border-radius:6px;padding:5px 10px;font-size:11px;font-weight:600;cursor:pointer}
+.bmove{background:#d97706;color:#fff;border:none;border-radius:6px;padding:5px 10px;font-size:11px;font-weight:600;cursor:pointer}
+.bmove.active{background:#facc15;color:#0f172a}
+.bdel{background:#ef4444;color:#fff;border:none;border-radius:6px;padding:5px 10px;font-size:11px;font-weight:600;cursor:pointer}
+.search-row{display:grid;grid-template-columns:1fr 120px;gap:6px;margin-bottom:8px}
+.si,.ss{width:100%;padding:7px 9px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;background:#fff}
+.tl{overflow-y:auto;flex:1;border-top:1px solid #e2e8f0;padding-top:6px}
+.ti{padding:7px 8px;border-radius:6px;cursor:pointer;display:flex;align-items:center;gap:8px;border-bottom:1px solid #f1f5f9}
+.ti:hover,.ti.active{background:#eff6ff}
+.dot{width:11px;height:11px;border-radius:50%;flex-shrink:0}
+.tit{font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:space-between;gap:6px}
+.tis{font-size:11px;color:#64748b;margin-top:1px}
+.ti-body{flex:1;min-width:0}
+.mini-st{font-size:9.5px;font-weight:700;padding:1px 6px;border-radius:8px;white-space:nowrap}
+.mb{display:none;position:fixed;inset:0;background:rgba(15,23,42,.6);z-index:100;align-items:center;justify-content:center;padding:16px}
+.mb.open{display:flex}
+.md{background:#fff;border-radius:10px;width:100%;max-width:440px;max-height:92vh;overflow-y:auto;padding:18px;box-shadow:0 10px 25px rgba(0,0,0,.25)}
+.md h3{font-size:15px;margin-bottom:10px}
+.fg{margin-bottom:8px}
+.fg-row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.fg label{display:block;font-size:11.5px;font-weight:600;margin-bottom:3px;color:#334155}
+.fg input,.fg select{width:100%;padding:7px 9px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px}
+.mf{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
+.err{color:#dc2626;font-size:12px;margin-top:6px;display:none}
+.admin-only{display:none}
+body.is-admin .admin-only{display:inline-block}
+</style>
+</head>
+<body>
+<div class="hdr">
+  <div class="bg">
+    <div class="lb">
+      <img class="lc" src="data:image/webp;base64,UklGRlYEAABXRUJQVlA4IEoEAACwFQCdASpgAGAAPm00lEekIyIhKBOaqIANiUAay/rVW1/wtEIr7QN8j5gPOA9DvoAfrH1n3oAdKL+4/7Ye0zmIGpguK+lMwN/0nCDtUboRk3iA0i8zXx1/VXsG/rUWBCC4fv7iqyIkNyuxHDr4MUFNoRqQnfDH097ph0BzHj2Hx7zqtE70DDogOjNZadQjn213wy0PbGZ52S/tMAiJiRAbIvHjib6vsnxhhmOC0WhlPN2pCDsegAD++/YADQCz9/aAHH9CzEFRd7yv9478Ou98r8Dk24zFTE8WF9GCBv37+Abbn7IOfVnbPY/CUGjf8N2a1sY2bvn6aKeZRjo9ftEIqSwKjv8YPfe4AqUNoeMeA7+yhFDdGVFWY4yFnp9zaGunn7nGarDg9vJK31yw1SWLqcE/WK2Ro0PP++MlbO5f3mqLq+XnYVC6ivvscaX5ihnJeqL4mPi+/kUtJX8+9QKfuC75W81+L9/4KvqmJ6v9pdLwcFiZufB9TGFiglw53hUSJpF/gtyeSGAmVm/gNFCxzGUSJO4DGMQWvQfKGtcKhE2av2zrk8mgkH78wWTR+scGNH0Eh0w2v6jUa0H5/50k6NpfTKFso1NH2efpCqh0s968NNG3/PIn7Ll9eKTPsUzAJq7W7NmHsOJlhkT1GTmYbPq9zRPKnnL95QaKmCtMjvWHlXXU7PjDvFYFUotO7n47rx9ufuUiNs/fgb99lJWF6v69zKaWOIULeKETY1Qx+Ae4vHGo9GrLeWsjIlxiBOdtz1YnQ/pWbrz2PdAFSvc/if++DB5ti6pScPAvwzsbcGJqqEkuqULJ9oiuR/d5NQIxtRvQSrVRmdaOUgUR0r8j944+3W4ydfwn0lni9s34dbmAXG9liN4kaat1ivGlJjHodgaVVcs0B3KZpPki1ZfZZWCDjYcTQqX1HGuhrm1JF0raqlQLqHKFnj7stKdPaAUCVeQh9jIvY7SLoewjgKg62ohs3Atr4G86Pkb51oR0Poi+RmtvGnjZDXn5Fgz8fmvDePLsQf5P0SQ9EJvrzzerQOZooMmqv4nF5Da2Aev+GAbvEQm9ujd+qOiSvXMQ+TWPC6Xq2HMxNkNawFNsIWMhbcpj5LbR8Evd05dhOSRRnygZRpestQ1/t+TUBjYXWMRIHPadeHJAqWqtazMuAeuOFBjtcEuy9PSoaV461DVa9WeTdCE6vPE7ThcT8+IZ1LOZNc3rEPpFWTkrWW6MlZHFrji7VIGFxsi6kK9Wft7oPvy21h63FmZ7OPbwNBtX+SeLbQScRcBbqPL1+eIDa7H3ZMlDwweOHgodcqUHWJC2Sl9tVN3z5+I4b7R7dSxyARdv48e9ISiNSVQKXuwo2kIINTcm1y3U7pmeZgWGzrf0O8yw7x24LK/qc2CkGha8MAXQ+UNXDUpkD738p5B6JHOUwQBJzD/3QBJ/DUy+9JfInp9ZNVN53YAAAAA=" alt="CEASA-PE">
+      <span class="lt">CEASA-PE</span>
+    </div>
+    <div class="tb">
+      <h1>Implantação Wi-Fi (Access Points) — CEASA-PE</h1>
+      <p id="hSub">Carregando pontos de acesso...</p>
+    </div>
+  </div>
+  <div class="dept-badge">
+    <strong>DTI / SEINF — CEASA-PE</strong>
+    <span>Infraestrutura de Rede Sem Fio</span>
+  </div>
+</div>
+
+<div class="fb">
+  <div class="fl" id="fBtns"></div>
+  <div class="ab">
+    <button class="ba badd admin-only" id="bAdd" onclick="toggleAdd()">+ Adicionar AP</button>
+    <button class="ba bsec" onclick="expJSON()">Exportar JSON</button>
+    <span class="user-tag admin-only" id="uEmail"></span>
+    <button class="ba blogin" id="bLogin" onclick="openLogin()">🔒 Entrar (Admin)</button>
+    <button class="ba blogout admin-only" id="bLogout" onclick="doLogout()">Sair</button>
+  </div>
+</div>
+
+<div class="infra-bar">
+  <span><strong>Padrão Outdoor:</strong> Ubiquiti UniFi U7-Outdoor (Wi-Fi 7) • PoE+</span>
+  <span>•</span>
+  <span><strong>Rede Pública:</strong> Captive Portal (LGPD / Marco Civil da Internet) • Gerenciamento Centralizado</span>
+</div>
+
+<div class="main">
+  <div class="mc">
+    <div class="tbar">
+      <span id="syncStatus">Clique nos pinos para detalhar ou use o zoom para navegar</span>
+      <div class="zb">
+        <button id="bCov" class="cov-on" onclick="toggleCov()" title="Mostrar/ocultar área estimada de cobertura Wi-Fi">📡 Cobertura: ON</button>
+        <button onclick="zoom(-.25)">−</button>
+        <button onclick="rZoom()">100%</button>
+        <button onclick="zoom(.25)">+</button>
+      </div>
+    </div>
+    <div class="abnr" id="aBnr">MODO ADIÇÃO ATIVO: Clique no ponto exato da planta onde deseja posicionar o novo Access Point.</div>
+    <div class="vp">
+      <div class="mi" id="mIn" onclick="mapClick(event)">
+        <img id="mapImg" src="./Planta_CEASA_PE_Limpa_Alta_Qualidade.png" alt="Planta CEASA-PE">
+        <div class="pins-layer" id="pinsLayer"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sb">
+    <div class="db" id="dBox"></div>
+    <div class="search-row">
+      <input type="search" class="si" id="sIn" name="search_ap" autocomplete="off" placeholder="Buscar AP, pavilhão, modelo..." oninput="render()">
+      <select class="ss" id="sStatus" onchange="render()">
+        <option value="all">Todos Status</option>
+        <option value="Ativo">Ativo</option>
+        <option value="Em Instalação">Em Instalação</option>
+        <option value="Planejado">Planejado</option>
+        <option value="Manutenção">Manutenção</option>
+      </select>
+    </div>
+    <div class="tl" id="tList"></div>
+  </div>
+</div>
+
+<!-- Modal Login -->
+<div class="mb" id="lMod">
+  <div class="md">
+    <h3>🔒 Acesso Administrativo</h3>
+    <div class="fg"><label>E-mail</label><input type="email" id="lEmail" placeholder="seu.email@ceasa.pe.gov.br"></div>
+    <div class="fg"><label>Senha</label><input type="password" id="lPass" placeholder="••••••••" onkeydown="if(event.key==='Enter')doLogin()"></div>
+    <div class="err" id="lErr"></div>
+    <div class="mf"><button class="ba bsec" onclick="closeLogin()">Cancelar</button><button class="ba blogin" id="bSubLogin" onclick="doLogin()">Entrar</button></div>
+  </div>
+</div>
+
+<!-- Modal Adicionar / Editar Access Point -->
+<div class="mb" id="aMod">
+  <div class="md">
+    <h3 id="aModTitle">Adicionar Novo Access Point</h3>
+    <div class="fg-row">
+      <div class="fg"><label>Identificação (ID)</label><input id="nId" placeholder="Ex: AP-01"></div>
+      <div class="fg"><label>Status</label>
+        <select id="nSt">
+          <option value="Planejado">Planejado</option>
+          <option value="Em Instalação">Em Instalação</option>
+          <option value="Ativo">Ativo</option>
+          <option value="Manutenção">Manutenção</option>
+        </select>
+      </div>
+    </div>
+    <div class="fg"><label>Pavilhão / Bloco / Local</label><input id="nLoc" placeholder="Ex: Pavilhão P3 / Galpão da Banana"></div>
+    <div class="fg"><label>Referência de Instalação</label><input id="nRf" placeholder="Ex: Coluna central, altura 6m, visada para corredor"></div>
+    <div class="fg-row">
+      <div class="fg"><label>Área / Categoria</label>
+        <select id="nCt">
+          <option value="pavilhao" selected>Pavilhão / Galpão</option>
+          <option value="portico">Pórtico / Acesso</option>
+          <option value="comum">Área Comum / Pátio</option>
+          <option value="adm">Administrativo / Interno</option>
+        </select>
+      </div>
+      <div class="fg"><label>Raio Visual (% planta)</label><input type="number" id="nRaio" min="1" max="25" step="0.5" value="6"></div>
+    </div>
+    <div class="fg">
+      <label>Modelo do Equipamento</label>
+      <input id="nMod" list="modelosList" value="Ubiquiti UniFi U7-Outdoor" placeholder="Ex: Ubiquiti UniFi U7-Outdoor">
+      <datalist id="modelosList">
+        <option value="Ubiquiti UniFi U7-Outdoor">
+        <option value="Ubiquiti UniFi U6-Mesh">
+        <option value="Ubiquiti UniFi U6-Pro">
+        <option value="Ubiquiti UniFi U6-LR">
+        <option value="Intelbras AP 1350 AC-S">
+      </datalist>
+    </div>
+    <div class="fg"><label>Alimentação / Uplink</label><input id="nAli" value="PoE+ • Fibra Óptica / Cabo UTP Cat6"></div>
+    <div class="fg"><label>Rede / SSID</label><input id="nRed" value="Wi-Fi Público (Captive Portal LGPD)"></div>
+    <div class="fg"><label>Observações (IP / MAC / Canal / Notas)</label><input id="nObs" placeholder="Ex: IP 10.x.x.x | Switch P3 Porta 01"></div>
+    <div class="mf">
+      <button class="ba bsec" onclick="cMod()">Cancelar</button>
+      <button class="ba badd" id="bSaveAP" onclick="sNew()">Salvar no Banco</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// === CONFIGURAÇÃO DO SUPABASE ===
+// Projeto dedicado: ACCESS POINT CEASAPE (tabela: access_points)
+const SUPABASE_URL = "https://fxictxuwcblsdovmjybj.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_SsHWVpF_BqMsTbx--v12Cg_g4g5mHH-";
+const TABLE_NAME = "access_points";
+
+const CAT_LABELS = {
+  pavilhao: 'Pavilhão / Galpão',
+  portico: 'Pórtico / Acesso',
+  comum: 'Área Comum / Pátio',
+  adm: 'Administrativo / Interno'
+};
+
+const DEF = [
+  {
+    id: "AP-01",
+    local: "Pavilhão P3 (Piloto)",
+    ref: "Ponto demonstrativo — faça login como Admin para adicionar ou mover os APs",
+    tipo: "Pavilhão / Galpão",
+    cat: "pavilhao",
+    modelo: "Ubiquiti UniFi U7-Outdoor",
+    status: "Em Instalação",
+    alimentacao: "PoE+ • Fibra Óptica / UTP Cat6",
+    rede: "Wi-Fi Público (Captive Portal LGPD)",
+    obs: "Implantação piloto",
+    raio: 7,
+    x: 50.0,
+    y: 50.0
+  }
+];
+
+const isConfigured = !SUPABASE_URL.includes("COLE_SUA") && !SUPABASE_ANON_KEY.includes("COLE_SUA");
+const sb = isConfigured ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+
+let APS = [], sc = 1, flt = 'all', sel = null, addM = false, moveId = null, pXY = null, editId = null, currentUser = null, showCov = true;
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+}
+
+function stClass(st) {
+  const s = (st || '').toLowerCase();
+  if (s.includes('ativo')) return 'st-ativo';
+  if (s.includes('instala')) return 'st-instalacao';
+  if (s.includes('manut')) return 'st-manutencao';
+  return 'st-planejado';
+}
+
+async function init() {
+  if (!sb) {
+    APS = JSON.parse(JSON.stringify(DEF));
+    sel = APS[0]?.id || null;
+    document.getElementById('syncStatus').textContent = 'Modo demonstração (configure SUPABASE_URL e SUPABASE_ANON_KEY)';
+    render();
+    return;
+  }
+  const { data: { session } } = await sb.auth.getSession();
+  updateAuthUI(session?.user || null);
+  sb.auth.onAuthStateChange((_ev, s) => updateAuthUI(s?.user || null));
+  await loadFromDB();
+}
+
+function updateAuthUI(user) {
+  currentUser = user;
+  document.body.classList.toggle('is-admin', !!user);
+  document.getElementById('bLogin').style.display = user ? 'none' : 'inline-block';
+  document.getElementById('uEmail').textContent = user ? user.email : '';
+  if (!user && addM) toggleAdd();
+  if (!user && moveId) cancelMove();
+  render();
+}
+
+async function loadFromDB() {
+  const { data, error } = await sb.from(TABLE_NAME).select('*').order('id', { ascending: true });
+  if (error) {
+    console.error(error);
+    document.getElementById('syncStatus').textContent = 'Erro ao carregar do Supabase: ' + error.message;
+    APS = JSON.parse(JSON.stringify(DEF));
+  } else {
+    APS = data || [];
+    document.getElementById('syncStatus').textContent = 'Sincronizado com Supabase • Clique nos pinos para detalhar';
+  }
+  if (!APS.find(x => x.id === sel)) sel = APS[0]?.id || null;
+  render();
+}
+
+function openLogin() {
+  if (!sb) { alert('Configure SUPABASE_URL e SUPABASE_ANON_KEY no index.html primeiro.'); return; }
+  document.getElementById('lErr').style.display = 'none';
+  document.getElementById('lPass').value = '';
+  document.getElementById('lMod').classList.add('open');
+  document.getElementById('lEmail').focus();
+}
+function closeLogin() { document.getElementById('lMod').classList.remove('open'); }
+
+async function doLogin() {
+  const email = document.getElementById('lEmail').value.trim();
+  const password = document.getElementById('lPass').value;
+  const errEl = document.getElementById('lErr');
+  const btn = document.getElementById('bSubLogin');
+  errEl.style.display = 'none';
+  btn.disabled = true; btn.textContent = 'Entrando...';
+  const { error } = await sb.auth.signInWithPassword({ email, password });
+  btn.disabled = false; btn.textContent = 'Entrar';
+  if (error) {
+    errEl.textContent = 'E-mail ou senha inválidos.';
+    errEl.style.display = 'block';
+  } else {
+    closeLogin();
+  }
+}
+
+async function doLogout() { await sb.auth.signOut(); }
+
+function zoom(d) { sc = Math.min(3, Math.max(.8, +(sc + d).toFixed(2))); document.getElementById('mIn').style.width = (sc * 100) + '%'; }
+function rZoom() { sc = 1; document.getElementById('mIn').style.width = '100%'; }
+
+function toggleCov() {
+  showCov = !showCov;
+  const b = document.getElementById('bCov');
+  b.classList.toggle('cov-on', showCov);
+  b.textContent = showCov ? '📡 Cobertura: ON' : '📡 Cobertura: OFF';
+  render();
+}
+
+function toggleAdd() {
+  if (!currentUser) return;
+  if (moveId) cancelMove();
+  addM = !addM;
+  const b = document.getElementById('bAdd');
+  b.classList.toggle('active', addM);
+  b.textContent = addM ? 'Cancelar Adição' : '+ Adicionar AP';
+  const bnr = document.getElementById('aBnr');
+  bnr.textContent = 'MODO ADIÇÃO ATIVO: Clique no ponto exato da planta onde deseja posicionar o novo Access Point.';
+  bnr.classList.toggle('show', addM);
+  document.getElementById('mIn').classList.toggle('adding', addM);
+}
+
+function toggleMove(id) {
+  if (!currentUser) return;
+  if (addM) toggleAdd();
+  if (moveId === id) { cancelMove(); return; }
+  moveId = id;
+  const bnr = document.getElementById('aBnr');
+  bnr.textContent = 'MODO MOVER ATIVO (' + id + '): Clique no novo ponto exato da planta para reposicionar o Access Point.';
+  bnr.classList.add('show');
+  document.getElementById('mIn').classList.add('moving');
+  render();
+}
+
+function cancelMove() {
+  moveId = null;
+  document.getElementById('aBnr').classList.remove('show');
+  document.getElementById('mIn').classList.remove('moving');
+  render();
+}
+
+async function mapClick(e) {
+  if (!currentUser || e.target.closest('.pin')) return;
+  if (!addM && !moveId) return;
+  const r = document.getElementById('mIn').getBoundingClientRect();
+  const coords = {
+    x: +(((e.clientX - r.left) / r.width) * 100).toFixed(3),
+    y: +(((e.clientY - r.top) / r.height) * 100).toFixed(3)
+  };
+  if (moveId) {
+    const targetId = moveId;
+    if (sb) {
+      const { error } = await sb.from(TABLE_NAME).update({ x: coords.x, y: coords.y }).eq('id', targetId);
+      if (error) { alert('Erro ao mover pino: ' + error.message); return; }
+      cancelMove();
+      sel = targetId;
+      await loadFromDB();
+    } else {
+      const ap = APS.find(x => x.id === targetId);
+      if (ap) { ap.x = coords.x; ap.y = coords.y; }
+      cancelMove();
+    }
+    return;
+  }
+  pXY = coords;
+  editId = null;
+  document.getElementById('aModTitle').textContent = 'Adicionar Novo Access Point';
+  document.getElementById('bSaveAP').textContent = 'Salvar no Banco';
+  const ns = APS.map(a => parseInt((a.id || '').replace(/\D/g, ''), 10)).filter(n => !isNaN(n));
+  document.getElementById('nId').value = 'AP-' + String((ns.length ? Math.max(...ns) : 0) + 1).padStart(2, '0');
+  document.getElementById('nId').disabled = false;
+  document.getElementById('nLoc').value = '';
+  document.getElementById('nRf').value = '';
+  document.getElementById('nCt').value = 'pavilhao';
+  document.getElementById('nSt').value = 'Planejado';
+  document.getElementById('nMod').value = 'Ubiquiti UniFi U7-Outdoor';
+  document.getElementById('nAli').value = 'PoE+ • Fibra Óptica / Cabo UTP Cat6';
+  document.getElementById('nRed').value = 'Wi-Fi Público (Captive Portal LGPD)';
+  document.getElementById('nRaio').value = '6';
+  document.getElementById('nObs').value = '';
+  document.getElementById('aMod').classList.add('open');
+}
+
+function openEdit(id) {
+  if (!currentUser) return;
+  const cur = APS.find(x => x.id === id);
+  if (!cur) return;
+  editId = cur.id;
+  pXY = { x: cur.x, y: cur.y };
+  document.getElementById('aModTitle').textContent = 'Editar Access Point ' + cur.id;
+  document.getElementById('bSaveAP').textContent = 'Salvar Alterações';
+  document.getElementById('nId').value = cur.id;
+  document.getElementById('nId').disabled = true;
+  document.getElementById('nLoc').value = cur.local || '';
+  document.getElementById('nRf').value = cur.ref || '';
+  document.getElementById('nCt').value = cur.cat || 'pavilhao';
+  document.getElementById('nSt').value = cur.status || 'Planejado';
+  document.getElementById('nMod').value = cur.modelo || '';
+  document.getElementById('nAli').value = cur.alimentacao || '';
+  document.getElementById('nRed').value = cur.rede || '';
+  document.getElementById('nRaio').value = cur.raio ?? 6;
+  document.getElementById('nObs').value = cur.obs || '';
+  document.getElementById('aMod').classList.add('open');
+}
+
+function cMod() {
+  document.getElementById('aMod').classList.remove('open');
+  pXY = null;
+  editId = null;
+  document.getElementById('nId').disabled = false;
+}
+
+async function sNew() {
+  const btn = document.getElementById('bSaveAP');
+  const id = document.getElementById('nId').value.trim() || 'AP-XX';
+  const local = document.getElementById('nLoc').value.trim() || 'Novo Ponto';
+  const ref = document.getElementById('nRf').value.trim() || 'Definido no mapa';
+  const cat = document.getElementById('nCt').value;
+  const tipo = CAT_LABELS[cat] || 'Pavilhão / Galpão';
+  const status = document.getElementById('nSt').value;
+  const modelo = document.getElementById('nMod').value.trim() || 'Ubiquiti UniFi U7-Outdoor';
+  const alimentacao = document.getElementById('nAli').value.trim();
+  const rede = document.getElementById('nRed').value.trim();
+  const raio = Math.min(25, Math.max(1, parseFloat(document.getElementById('nRaio').value) || 6));
+  const obs = document.getElementById('nObs').value.trim();
+
+  btn.disabled = true; btn.textContent = 'Salvando...';
+  let error = null;
+  const payload = { local, ref, tipo, cat, status, modelo, alimentacao, rede, raio, obs };
+
+  if (editId) {
+    const res = await sb.from(TABLE_NAME).update(payload).eq('id', editId);
+    error = res.error;
+  } else {
+    const res = await sb.from(TABLE_NAME).insert({ id, ...payload, x: pXY.x, y: pXY.y });
+    error = res.error;
+  }
+  btn.disabled = false; btn.textContent = editId ? 'Salvar Alterações' : 'Salvar no Banco';
+  if (error) { alert('Erro ao salvar: ' + error.message); return; }
+  const savedId = editId || id;
+  const wasAdd = !editId;
+  cMod();
+  if (wasAdd && addM) toggleAdd();
+  sel = savedId;
+  await loadFromDB();
+}
+
+async function delAP(id) {
+  if (!currentUser || !confirm('Remover permanentemente o equipamento ' + id + ' do banco de dados?')) return;
+  const { error } = await sb.from(TABLE_NAME).delete().eq('id', id);
+  if (error) { alert('Erro ao remover: ' + error.message); return; }
+  await loadFromDB();
+}
+
+function expJSON() {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(APS, null, 2)], { type: 'application/json' }));
+  a.download = 'access_points_ceasa_pe.json';
+  a.click();
+}
+
+function setF(c) { flt = c; render(); }
+
+function render() {
+  const c = {
+    all: APS.length,
+    pavilhao: APS.filter(a => a.cat === 'pavilhao').length,
+    portico: APS.filter(a => a.cat === 'portico').length,
+    comum: APS.filter(a => a.cat === 'comum').length,
+    adm: APS.filter(a => a.cat === 'adm').length
+  };
+  const ativos = APS.filter(a => a.status === 'Ativo').length;
+  const inst = APS.filter(a => a.status === 'Em Instalação').length;
+  const plan = APS.filter(a => a.status === 'Planejado').length;
+
+  document.getElementById('hSub').textContent = `${c.all} Access Points (${ativos} Ativos • ${inst} Em Instalação • ${plan} Planejados) • Planta de Cobertura`;
+
+  document.getElementById('fBtns').innerHTML = [
+    ['all', `Todos (${c.all})`],
+    ['pavilhao', `Pavilhões (${c.pavilhao})`],
+    ['portico', `Pórticos (${c.portico})`],
+    ['comum', `Áreas Comuns (${c.comum})`],
+    ['adm', `Administrativo (${c.adm})`]
+  ].map(([k, l]) => `<button class="bf ${flt === k ? 'active' : ''}" onclick="setF('${k}')">${l}</button>`).join('');
+
+  const b = document.getElementById('dBox');
+  const cur = APS.find(x => x.id === sel);
+  if (cur) {
+    const moveLabel = moveId === cur.id ? 'Cancelar Mover' : 'Mover Pino';
+    const adminBtns = currentUser
+      ? `<div class="d-actions">
+          <button class="bedit" id="btnEditCur">Editar AP</button>
+          <button class="bmove ${moveId === cur.id ? 'active' : ''}" id="btnMoveCur">${moveLabel}</button>
+          <button class="bdel" id="btnDelCur">Remover AP</button>
+        </div>`
+      : '';
+    b.innerHTML = `
+      <div class="badges-row">
+        <span class="bdg cat-${esc(cur.cat)}">${esc(cur.tipo)}</span>
+        <span class="st-pill ${stClass(cur.status)}">${esc(cur.status)}</span>
+      </div>
+      <h2>${esc(cur.id)} — ${esc(cur.local)}</h2>
+      <div class="dr"><strong>Referência:</strong> ${esc(cur.ref || '—')}</div>
+      <div class="dr"><strong>Equipamento:</strong> ${esc(cur.modelo || '—')}</div>
+      <div class="dr"><strong>Alimentação / Uplink:</strong> ${esc(cur.alimentacao || '—')}</div>
+      <div class="dr"><strong>Rede / SSID:</strong> ${esc(cur.rede || '—')}</div>
+      ${cur.obs ? `<div class="dr"><strong>Obs.:</strong> ${esc(cur.obs)}</div>` : ''}
+      ${adminBtns}`;
+    if (currentUser) {
+      document.getElementById('btnEditCur').onclick = () => openEdit(cur.id);
+      document.getElementById('btnMoveCur').onclick = () => toggleMove(cur.id);
+      document.getElementById('btnDelCur').onclick = () => delAP(cur.id);
+    }
+  } else {
+    b.innerHTML = '<div class="dr">Nenhum Access Point selecionado. Clique em um pino no mapa ou adicione um novo ponto.</div>';
+  }
+
+  const q = (document.getElementById('sIn').value || '').toLowerCase();
+  const stFlt = document.getElementById('sStatus').value;
+  const m = document.getElementById('pinsLayer');
+  const l = document.getElementById('tList');
+  m.innerHTML = '';
+  l.innerHTML = '';
+
+  const filtered = APS.filter(a =>
+    (flt === 'all' || a.cat === flt) &&
+    (stFlt === 'all' || a.status === stFlt) &&
+    (!q || `${a.id} ${a.local} ${a.ref} ${a.tipo} ${a.modelo} ${a.rede} ${a.obs}`.toLowerCase().includes(q))
+  );
+
+  filtered.forEach(a => {
+    if (showCov) {
+      const ring = document.createElement('div');
+      ring.className = `cov-ring ${a.id === sel ? 'selected' : ''}`;
+      ring.style.left = a.x + '%';
+      ring.style.top = a.y + '%';
+      ring.style.width = ((a.raio || 6) * 2) + '%';
+      m.appendChild(ring);
+    }
+
+    const p = document.createElement('div');
+    p.className = `pin cat-${a.cat} ${stClass(a.status)} ${a.id === sel ? 'selected' : ''}`;
+    p.style.left = a.x + '%';
+    p.style.top = a.y + '%';
+    p.title = `${a.id} — ${a.local} (${a.status})`;
+    p.textContent = a.id.replace(/^AP-/i, '');
+    p.onclick = ev => { ev.stopPropagation(); sel = a.id; render(); };
+    m.appendChild(p);
+
+    const it = document.createElement('div');
+    it.className = `ti ${a.id === sel ? 'active' : ''}`;
+    it.onclick = () => { sel = a.id; render(); p.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' }); };
+    it.innerHTML = `
+      <span class="dot cat-${esc(a.cat)}"></span>
+      <div class="ti-body">
+        <div class="tit">
+          <span>${esc(a.id)} • ${esc(a.local)}</span>
+          <span class="mini-st st-pill ${stClass(a.status)}">${esc(a.status)}</span>
+        </div>
+        <div class="tis">${esc(a.modelo || '')}${a.ref ? ' — ' + esc(a.ref) : ''}</div>
+      </div>`;
+    l.appendChild(it);
+  });
+}
+
+init();
+</script>
+</body>
+</html>
